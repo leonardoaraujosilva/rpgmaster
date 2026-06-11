@@ -15,7 +15,8 @@ class CreateCampaignEndpoint(
         return createCampaignUseCase.execute(
             name = request.name,
             ollamaModel = request.ollamaModel,
-            narrativeStyle = request.narrativeStyle,
+            masterSheet = request.masterSheet,
+            narratorSheet = request.narratorSheet,
             worldDescription = request.worldDescription,
             initialDay = request.initialDay,
             initialHour = request.initialHour,

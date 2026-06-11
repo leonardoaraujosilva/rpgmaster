@@ -12,21 +12,20 @@ import org.springframework.stereotype.Service
 
 @Service
 class ProcessTurnUseCase(
-    private val ruleEngine: RuleEngine,
+    private val masterAgentUseCase: MasterAgentUseCase,
     private val characterRepository: CharacterRepository
 ) {
-    fun process(turn: Turn, intents: List<ActionIntent>, currentSnapshot: WorldSnapshot): Pair<Turn, WorldSnapshot> {
+    fun process(turn: Turn, intents: List<ActionIntent>, currentSnapshot: WorldSnapshot, ollamaModel: String, masterSheet: String): Pair<Turn, WorldSnapshot> {
         val resolutions = mutableListOf<com.rpgmaster.domain.mechanics.ActionResolution>()
-        val outcomes = mutableListOf<ActionOutcome>()
-        var newSnapshot = currentSnapshot 
+        
+        val outcomes = masterAgentUseCase.evaluate(intents, currentSnapshot, ollamaModel, masterSheet).toMutableList()
+        var newSnapshot = currentSnapshot
 
-        for (intent in intents) {
-            val outcome = ruleEngine.evaluate(intent, newSnapshot)
-            outcomes.add(outcome)
+        for (outcome in outcomes) {
             resolutions.add(outcome.resolution)
-            
+
             val hpMap = newSnapshot.combatState.hpMap.toMutableMap()
-            
+
             outcome.mechanicalEffects.forEach { effect ->
                 when (effect) {
                     is MechanicalEffect.DamageEffect -> {
@@ -41,7 +40,7 @@ class ProcessTurnUseCase(
                     }
                 }
             }
-            
+
             newSnapshot = newSnapshot.copy(
                 combatState = newSnapshot.combatState.copy(hpMap = hpMap)
             )
@@ -51,14 +50,40 @@ class ProcessTurnUseCase(
             intents = intents,
             resolutions = resolutions,
             outcomes = outcomes,
-            events = outcomes.flatMap { it.stateChanges }
+            events = outcomes.flatMap { it.stateChanges },
+            stateSnapshotBefore = currentSnapshot,
+            stateSnapshotAfter = newSnapshot
         )
-        
-        val turnSummary = completedTurn.events.joinToString(" ")
+
+        val turnMemories = intents.mapIndexed { index, intent ->
+            val outcome = outcomes[index]
+            val effect = outcome.mechanicalEffects.firstOrNull()
+            val value = when (effect) {
+                is MechanicalEffect.DamageEffect -> effect.amount
+                is MechanicalEffect.HealEffect -> effect.amount
+                else -> 0
+            }
+            val target = when (effect) {
+                is MechanicalEffect.DamageEffect -> effect.targetId
+                is MechanicalEffect.HealEffect -> effect.targetId
+                else -> intent.targetId
+            }
+
+            RecentMemory(
+                turnNumber = turn.turnNumber,
+                actorId = intent.characterId,
+                actionType = intent.description,
+                targetId = target,
+                valueAffected = value,
+                success = true,
+                rawFact = outcome.stateChanges.joinToString(" ")
+            )
+        }
+
         completedTurn.participantIds.forEach { characterId ->
             val character = characterRepository.findById(characterId)
             if (character != null) {
-                val updatedMemories = character.memoryBank.recentMemories + RecentMemory(event = turnSummary)
+                val updatedMemories = character.memoryBank.recentMemories + turnMemories
                 val newMemoryBank = character.memoryBank.copy(recentMemories = updatedMemories)
                 characterRepository.save(character.copy(memoryBank = newMemoryBank))
             }

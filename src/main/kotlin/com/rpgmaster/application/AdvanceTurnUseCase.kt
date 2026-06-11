@@ -17,8 +17,10 @@ class AdvanceTurnUseCase(
             ?: throw IllegalArgumentException("Campaign not found")
 
         val allIntents = (campaign.pendingIntents + requestIntents).distinctBy { it.id }
+        val nextTurnNumber = campaign.turns.size + 1
 
         val currentTurn = Turn(
+            turnNumber = nextTurnNumber,
             participantIds = allIntents.map { it.characterId }.distinct(),
             intents = emptyList(),
             resolutions = emptyList(),
@@ -26,15 +28,17 @@ class AdvanceTurnUseCase(
             events = emptyList()
         )
 
-        // 1. Processar intenções (Reality Layer)
-        val (completedTurn, newSnapshot) = processTurnUseCase.process(currentTurn, allIntents, campaign.currentWorldSnapshot)
-        
-        // Atualizar estado
+        val (completedTurn, newSnapshot) = processTurnUseCase.process(currentTurn, allIntents, campaign.currentWorldSnapshot, campaign.ollamaModel, campaign.masterSheet)
+
         campaign.currentWorldSnapshot = newSnapshot
         campaign.pendingIntents.clear()
-        
-        // 2. Gerar Narrativa (Narrative Layer)
-        val finalTurn = generateTurnNarrativeUseCase.generate(campaign.ollamaModel, completedTurn, campaign.narrativeStyle)
+
+        val finalTurn = generateTurnNarrativeUseCase.generate(
+            campaign.ollamaModel,
+            completedTurn,
+            campaign.narratorSheet,
+            campaign.turns
+        )
 
         campaign.turns = campaign.turns + finalTurn
         campaignRepository.save(campaign)

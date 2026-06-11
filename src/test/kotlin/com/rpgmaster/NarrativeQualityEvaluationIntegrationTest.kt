@@ -1,8 +1,9 @@
 package com.rpgmaster
 
 import com.rpgmaster.application.CreateCampaignUseCase
+import com.rpgmaster.application.CompileFinalChronicleUseCase
 import com.rpgmaster.domain.campaign.Turn
-import com.rpgmaster.domain.narrative.NarrativeStyle
+
 import com.rpgmaster.infrastructure.OllamaClient
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -36,13 +37,14 @@ class NarrativeQualityEvaluationIntegrationTest {
     @Autowired
     lateinit var createCampaignUseCase: CreateCampaignUseCase
 
+    @Autowired
+    lateinit var compileFinalChronicleUseCase: CompileFinalChronicleUseCase
+
     @Test
     fun `should evaluate the narrative quality of a generated campaign`() {
-        // Garantir que a imagem do Ollama está baixada no container
         ollama.execInContainer("ollama", "pull", "llama3")
 
-        // Simulando a história gerada
-        val campaign = createCampaignUseCase.execute("Campanha Teste Qualidade", "llama3")
+        val campaign = createCampaignUseCase.execute("Campanha Teste Qualidade", "llama3", masterSheet = "Mestre amigável.", narratorSheet = "Livro de fantasia tradicional.")
         val story = """
             Fiona corre agilmente pelas folhagens antigas, seu arco puxado em um arco perfeito. 
             Olaf levanta seu cajado entalhado em runas e grita para Odin. 
@@ -52,8 +54,8 @@ class NarrativeQualityEvaluationIntegrationTest {
             O ciclope cai no chão com um estrondo ensurdecedor. O silêncio retorna à floresta.
         """.trimIndent()
 
-        // Adicionando como um turno figurativo para ter no sistema
         val turn = Turn(
+            turnNumber = 1,
             participantIds = emptyList(),
             intents = emptyList(),
             resolutions = emptyList(),
@@ -63,19 +65,30 @@ class NarrativeQualityEvaluationIntegrationTest {
         )
         campaign.turns = listOf(turn)
 
+        val compiledBook = compileFinalChronicleUseCase.compile(
+            campaign.ollamaModel,
+            campaign.turns,
+            campaign.narratorSheet,
+            "LIVRO/CONTO"
+        )
+
+        println("=== LOG: HISTÓRIA SIMULADA COMPILADA PARA AVALIAÇÃO ===")
+        println(compiledBook)
+        println("======================================================")
+
         val critiquePrompt = """
             Leia a seguinte história e atue como um crítico literário de fantasia e RPG de mesa.
             Avalie: coerência, personalidade, continuidade e estilo narrativo.
             
             História:
-            $story
+            $compiledBook
             
             Se a história tiver qualidade adequada, poética e fizer sentido, responda APENAS com a palavra: APROVADO.
             Caso contrário, responda com a palavra: REJEITADO.
         """.trimIndent()
 
         val response = ollamaClient.generateIntent(campaign.ollamaModel, critiquePrompt)
-        
+
         assertTrue(response.uppercase().contains("APROVADO"), "A qualidade da narrativa foi rejeitada pelo modelo.")
     }
 }

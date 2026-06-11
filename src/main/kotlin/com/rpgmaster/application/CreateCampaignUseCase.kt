@@ -8,7 +8,6 @@ import com.rpgmaster.domain.campaign.TimeState
 import com.rpgmaster.domain.campaign.Turn
 import com.rpgmaster.domain.campaign.WorldSnapshot
 import com.rpgmaster.domain.campaign.CampaignRepository
-import com.rpgmaster.domain.narrative.NarrativeStyle
 import com.rpgmaster.infrastructure.OllamaClient
 import org.springframework.stereotype.Service
 
@@ -20,7 +19,8 @@ class CreateCampaignUseCase(
     fun execute(
         name: String,
         ollamaModel: String,
-        narrativeStyle: NarrativeStyle? = null,
+        masterSheet: String,
+        narratorSheet: String,
         worldDescription: String? = null,
         initialDay: Int = 1,
         initialHour: Int = 8,
@@ -32,39 +32,43 @@ class CreateCampaignUseCase(
             factionState = FactionState(emptyMap()),
             timeState = TimeState(initialDay, initialHour, initialWeather)
         )
-        
-        val style = narrativeStyle ?: NarrativeStyle("Cinematic", listOf("blood", "glory"), "Terceira pessoa", "Português")
 
         val campaign = Campaign(
             name = name,
             ollamaModel = ollamaModel,
-            narrativeStyle = style,
+            masterSheet = masterSheet,
+            narratorSheet = narratorSheet,
             currentWorldSnapshot = initialSnapshot
         )
-        
+
         val prompt = """
             Aja como o Mestre de Jogo de um RPG de mesa.
+            Ficha do Mestre:
+            $masterSheet
+            
             Apresente o mundo e o cenário inicial para os jogadores baseando-se na premissa:
             "${worldDescription ?: "Um mundo genérico de fantasia."}"
             
-            Estilo Narrativo: ${style.tone}
-            Perspectiva: ${style.perspective}
-            Idioma: ${style.language}
+            Ficha do Narrador (estilo a ser adotado):
+            $narratorSheet
             
             Escreva um parágrafo envolvente que introduza a aventura, sem esperar uma ação prévia.
         """.trimIndent()
 
         val prologueText = ollamaClient.generateNarrative(ollamaModel, prompt)
-        
+
         val prologueTurn = Turn(
+            turnNumber = 0,
             participantIds = emptyList(),
             intents = emptyList(),
             resolutions = emptyList(),
             outcomes = emptyList(),
             events = listOf("Introdução ao mundo"),
-            narrativeText = prologueText
+            narrativeText = prologueText,
+            stateSnapshotBefore = initialSnapshot,
+            stateSnapshotAfter = initialSnapshot
         )
-        
+
         campaign.turns = listOf(prologueTurn)
 
         return campaignRepository.save(campaign)
