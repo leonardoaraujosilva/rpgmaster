@@ -1,0 +1,11 @@
+{
+  "name": "A Cidadela",
+  "ollamaModel": "llama3",
+  "narrativeStyle": {
+    "tone": "Dark",
+    "perspective": "3rd",
+    "vocabularyRestrictions": [],
+    "language": "Português"
+  },
+  "worldDescription": "Teste"
+}

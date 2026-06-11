@@ -1,0 +1,15 @@
+server:
+  port: 8080
+
+ollama:
+  base-url: "http://localhost:11434"
+  model: "llama3"
+
+spring:
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connectTimeout: 10000
+            readTimeout: 300000
